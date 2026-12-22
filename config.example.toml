@@ -1,0 +1,23 @@
+# Copie este arquivo para config.toml e ajuste o endereço do gateway.
+
+[coleta]
+intervalo_s = 1.0       # uma tentativa por segundo
+timeout_ms = 1000       # sem resposta neste prazo, a tentativa conta como perda
+
+[banco]
+arquivo = "data/npa.db"
+
+[[destinos]]
+nome = "Gateway"
+endereco = "192.168.0.1"
+papel = "gateway"
+
+[[destinos]]
+nome = "Cloudflare DNS"
+endereco = "1.1.1.1"
+papel = "externo"
+
+[[destinos]]
+nome = "Google DNS"
+endereco = "8.8.8.8"
+papel = "externo"
