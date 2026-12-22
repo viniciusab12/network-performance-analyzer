@@ -1,0 +1,11 @@
+
+Disparando 192.168.2.250 com 32 bytes de dados:
+Resposta de 192.168.2.115: Host de destino inacess¡vel.
+Resposta de 192.168.2.115: Host de destino inacess¡vel.
+Resposta de 192.168.2.115: Host de destino inacess¡vel.
+Resposta de 192.168.2.115: Host de destino inacess¡vel.
+Resposta de 192.168.2.115: Host de destino inacess¡vel.
+
+Estat¡sticas do Ping para 192.168.2.250:
+    Pacotes: Enviados = 5, Recebidos = 5, Perdidos = 0 (0% de
+             perda),

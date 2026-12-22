@@ -1,0 +1,11 @@
+
+Disparando 192.0.2.1 com 32 bytes de dados:
+Esgotado o tempo limite do pedido.
+Esgotado o tempo limite do pedido.
+Esgotado o tempo limite do pedido.
+Esgotado o tempo limite do pedido.
+Esgotado o tempo limite do pedido.
+
+Estat¡sticas do Ping para 192.0.2.1:
+    Pacotes: Enviados = 5, Recebidos = 0, Perdidos = 5 (100% de
+             perda),

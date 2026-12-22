@@ -1,0 +1,13 @@
+
+Disparando 8.8.8.8 com 32 bytes de dados:
+Resposta de 8.8.8.8: bytes=32 tempo=21ms TTL=102
+Resposta de 8.8.8.8: bytes=32 tempo=22ms TTL=102
+Resposta de 8.8.8.8: bytes=32 tempo=22ms TTL=102
+Resposta de 8.8.8.8: bytes=32 tempo=23ms TTL=102
+Resposta de 8.8.8.8: bytes=32 tempo=29ms TTL=102
+
+Estat¡sticas do Ping para 8.8.8.8:
+    Pacotes: Enviados = 5, Recebidos = 5, Perdidos = 0 (0% de
+             perda),
+Aproximar um n£mero redondo de vezes em milissegundos:
+    M¡nimo = 21ms, M ximo = 29ms, M‚dia = 23ms

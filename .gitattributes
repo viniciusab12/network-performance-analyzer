@@ -1,0 +1,2 @@
+# As saídas do ping são guardadas byte a byte: o Git não altera quebras de linha.
+tests/fixtures/*.txt -text
