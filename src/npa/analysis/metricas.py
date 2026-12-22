@@ -126,3 +126,82 @@ def variacao_rtt(tentativas: pd.DataFrame) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(linhas).set_index("destino")
+
+# --- Disponibilidade observada ----------------------------------------------
+
+MINIMO_FALHAS_INTERRUPCAO = 10
+
+
+def interrupcoes(
+    tentativas: pd.DataFrame,
+    intervalo_s: float = 1.0,
+    minimo_falhas: int = MINIMO_FALHAS_INTERRUPCAO,
+) -> pd.DataFrame:
+    """Lista as interrupções: sequências de pelo menos minimo_falhas falhas seguidas.
+
+    "Seguidas" quer dizer tentativas vizinhas (seq, seq + 1, ...) da mesma sessão.
+    Uma resposta, uma lacuna de coleta ou um erro local encerra a sequência.
+    A interrupção começa no horário da primeira falha e dura falhas x intervalo.
+    """
+    medidas = tentativas[tentativas["status"] != "erro"]
+    encontradas = []
+
+    def fechar(sequencia, destino, sessao_id):
+        if len(sequencia) >= minimo_falhas:
+            encontradas.append(
+                {
+                    "destino": destino,
+                    "sessao_id": sessao_id,
+                    "inicio_utc": sequencia[0].horario_utc,
+                    "falhas": len(sequencia),
+                    "duracao_s": len(sequencia) * intervalo_s,
+                }
+            )
+
+    for (destino, sessao_id), grupo in medidas.groupby(["destino", "sessao_id"], sort=False):
+        sequencia = []
+        seq_anterior = None
+        for linha in grupo.sort_values("seq").itertuples(index=False):
+            vizinha = seq_anterior is not None and linha.seq == seq_anterior + 1
+            if linha.status in STATUS_DE_PERDA:
+                if not vizinha:
+                    fechar(sequencia, destino, sessao_id)
+                    sequencia = []
+                sequencia.append(linha)
+            else:
+                fechar(sequencia, destino, sessao_id)
+                sequencia = []
+            seq_anterior = linha.seq
+        fechar(sequencia, destino, sessao_id)
+
+    colunas = ["destino", "sessao_id", "inicio_utc", "falhas", "duracao_s"]
+    return pd.DataFrame(encontradas, columns=colunas)
+
+
+def disponibilidade(
+    tentativas: pd.DataFrame,
+    intervalo_s: float = 1.0,
+    minimo_falhas: int = MINIMO_FALHAS_INTERRUPCAO,
+) -> pd.DataFrame:
+    """Percentual do tempo observado em que o destino não estava interrompido.
+
+    O tempo observado conta só as tentativas medidas: lacunas de coleta e
+    erros locais ficam fora, porque nesses momentos a rede não foi medida.
+    """
+    lista = interrupcoes(tentativas, intervalo_s, minimo_falhas)
+    medidas = tentativas[tentativas["status"] != "erro"]
+    linhas = []
+    for destino, grupo in medidas.groupby("destino", sort=False):
+        observado_s = len(grupo) * intervalo_s
+        do_destino = lista[lista["destino"] == destino]
+        indisponivel_s = do_destino["duracao_s"].sum()
+        linhas.append(
+            {
+                "destino": destino,
+                "observado_s": observado_s,
+                "interrupcoes": len(do_destino),
+                "indisponivel_s": indisponivel_s,
+                "disponibilidade_pct": 100 * (1 - indisponivel_s / observado_s),
+            }
+        )
+    return pd.DataFrame(linhas).set_index("destino")
