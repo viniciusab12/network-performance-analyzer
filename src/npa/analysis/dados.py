@@ -36,3 +36,27 @@ def carregar_tentativas(conexao: sqlite3.Connection, sessao_id: int | None = Non
     tabela["abaixo_resolucao"] = tabela["abaixo_resolucao"].astype(bool)
     tabela["sucesso"] = tabela["status"] == "resposta"
     return tabela
+
+def listar_sessoes(conexao: sqlite3.Connection) -> pd.DataFrame:
+    """Uma linha por sessão, da mais recente para a mais antiga.
+
+    Colunas: sessao_id, inicio_utc, fim_utc (vazio se a sessão não foi
+    encerrada), interface, observacoes, tentativas e duracao_min.
+    """
+    sql = """
+    SELECT s.id         AS sessao_id,
+           s.inicio_utc,
+           s.fim_utc,
+           s.interface,
+           s.observacoes,
+           COUNT(t.id)  AS tentativas
+    FROM sessoes AS s
+    LEFT JOIN tentativas AS t ON t.sessao_id = s.id
+    GROUP BY s.id
+    ORDER BY s.inicio_utc DESC
+    """
+    tabela = pd.read_sql_query(sql, conexao)
+    for coluna in ("inicio_utc", "fim_utc"):
+        tabela[coluna] = pd.to_datetime(tabela[coluna], utc=True, format="ISO8601")
+    tabela["duracao_min"] = (tabela["fim_utc"] - tabela["inicio_utc"]).dt.total_seconds() / 60
+    return tabela
