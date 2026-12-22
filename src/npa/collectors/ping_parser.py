@@ -32,6 +32,8 @@ class Status(Enum):
     RESPOSTA = "resposta"
     TEMPO_ESGOTADO = "tempo_esgotado"
     INACESSIVEL = "inacessivel"
+        # Falha local: o ping não rodou ou a saída não tinha uma tentativa reconhecível.
+    ERRO = "erro"
 
 
 @dataclass(frozen=True)
