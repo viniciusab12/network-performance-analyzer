@@ -6,12 +6,14 @@ O arquivo de configuração pode ser trocado pela variável de ambiente NPA_CONF
 
 import os
 import sqlite3
+from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+import plotly.express as px
 import streamlit as st
 
-from npa.analysis.dados import carregar_tentativas, listar_sessoes
+from npa.analysis.dados import carregar_tentativas, filtrar_tentativas, listar_sessoes
 from npa.analysis.resumo import horarios_sem_medicao, resumo_por_destino
 from npa.config import ErroDeConfiguracao, carregar
 from npa.relatorio import LINHAS, formatar
@@ -83,7 +85,37 @@ if tentativas.empty:
     st.warning("Esta sessão não tem tentativas gravadas.")
     st.stop()
 
-resumo = resumo_por_destino(tentativas, config.intervalo_s)
+# Filtro por destino.
+todos_destinos = list(dict.fromkeys(tentativas["destino"]))
+destinos = st.sidebar.multiselect("Destinos", options=todos_destinos, default=todos_destinos)
+if not destinos:
+    st.warning("Escolha pelo menos um destino.")
+    st.stop()
+
+# Filtro por período, em horário de Brasília. O slider trabalha com horário sem fuso.
+locais = tentativas["horario_utc"].dt.tz_convert(FUSO).dt.tz_localize(None)
+primeiro, ultimo = locais.min().to_pydatetime(), locais.max().to_pydatetime()
+if ultimo > primeiro:
+    periodo = st.sidebar.slider(
+        "Período (horário de Brasília)",
+        min_value=primeiro,
+        max_value=ultimo,
+        value=(primeiro, ultimo),
+        step=timedelta(seconds=10),
+        format="HH:mm:ss",
+    )
+    inicio, fim = (pd.Timestamp(p).tz_localize(FUSO) for p in periodo)
+else:
+    inicio = fim = None
+
+escala_log = st.sidebar.checkbox("Escala logarítmica no RTT", value=False)
+
+filtradas = filtrar_tentativas(tentativas, destinos, inicio, fim)
+if filtradas.empty:
+    st.warning("Nenhuma tentativa no período escolhido.")
+    st.stop()
+
+resumo = resumo_por_destino(filtradas, config.intervalo_s)
 
 # --- Cabeçalho ---------------------------------------------------------------
 
@@ -95,7 +127,7 @@ st.caption(
 if sessao.observacoes:
     st.caption(f"Observações: {sessao.observacoes}")
 
-lacunas = horarios_sem_medicao(tentativas)
+lacunas = horarios_sem_medicao(filtradas)
 if lacunas:
     st.warning(f"{lacunas} horários sem medição (lacunas de coleta) nesta sessão.")
 
@@ -114,6 +146,48 @@ for coluna, (destino, linha) in zip(colunas, resumo.iterrows()):
             help=f"Limite superior com 95% de confiança: {formatar(linha['perda_max_95_pct'], 2)} %",
         )
         st.metric("Disponibilidade", f"{formatar(linha['disponibilidade_pct'], 2)} %")
+
+# --- Gráficos ------------------------------------------------------------------
+
+grafico = filtradas.assign(horario=filtradas["horario_utc"].dt.tz_convert(FUSO))
+
+st.subheader("RTT ao longo do tempo")
+# As perdas ficam com RTT vazio e interrompem a linha, em vez de ligar os pontos vizinhos.
+figura = px.line(
+    grafico,
+    x="horario",
+    y="rtt_ms",
+    color="destino",
+    facet_row="destino",
+    log_y=escala_log,
+    height=220 * len(destinos),
+    labels={"horario": "Horário (Brasília)", "rtt_ms": "RTT (ms)", "destino": "Destino"},
+)
+# Um painel por destino, com o mesmo eixo de tempo: picos simultâneos ficam alinhados na vertical.
+figura.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
+figura.update_yaxes(matches=None, title_text="RTT (ms)")
+figura.update_traces(line_width=1)
+figura.update_layout(hovermode="x unified", showlegend=False, margin_t=30)
+st.plotly_chart(figura)
+st.caption(
+    "Arraste sobre o gráfico para ampliar um trecho; clique duas vezes para voltar. "
+    "Picos que aparecem ao mesmo tempo no gateway e nos destinos externos indicam atraso antes do roteador."
+)
+
+st.subheader("Perdas ao longo do tempo")
+falhas = grafico[grafico["status"].isin(["tempo_esgotado", "inacessivel"])]
+if falhas.empty:
+    st.info("Nenhuma perda no período e nos destinos escolhidos.")
+else:
+    pontos = px.scatter(
+        falhas,
+        x="horario",
+        y="destino",
+        color="status",
+        labels={"horario": "Horário (Brasília)", "destino": "Destino", "status": "Status"},
+    )
+    pontos.update_traces(marker_symbol="x", marker_size=8)
+    st.plotly_chart(pontos)
 
 # --- Tabela completa ----------------------------------------------------------
 

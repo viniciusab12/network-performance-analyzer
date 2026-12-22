@@ -71,3 +71,18 @@ Uma etapa só fecha quando o critério é atendido e o resultado está anotado a
 - Limitações:
   - A detecção de interrupções foi testada só com dados fictícios: a sessão real não teve falhas. Validação com falha real prevista para a Etapa 6.
   - O limite de 10 falhas seguidas para interrupção é um valor inicial, ainda não calibrado.
+
+## Etapa 4: dashboard (MVP concluído)
+
+- Critério: dashboard com dados reais, cartões por destino, gráficos no tempo e filtros por sessão, destino e período.
+- Data: 22/12/2026
+- Dependências opcionais (grupo dashboard): streamlit 1.69.0, plotly 7.2.0.
+- Partes: 4.1 dependências; 4.2 lista de sessões (LEFT JOIN, sessões sem tentativas aparecem com zero); 4.3 página com cartões e tabela; 4.4 gráficos e filtros.
+- Resultado do pytest: 103 passed (inclui testes da página com o simulador AppTest do Streamlit).
+- Verificação manual com a sessão 2: cartões e tabela iguais ao relatório do terminal; aviso de nenhuma perda; filtros de destino e período recalculam as métricas.
+- Observações:
+  - A primeira versão do gráfico de RTT sobrepunha as três linhas, e a última desenhada escondia os picos das outras. Trocada por um painel por destino com o mesmo eixo de tempo: os picos simultâneos (17:30, 17:34, 17:40, 17:45, 17:49) aparecem alinhados na vertical.
+  - O Streamlit expõe a página na rede local por padrão (Network URL). O README orienta rodar com --server.address localhost.
+- Limitações:
+  - O gráfico de perdas só foi visto com o aviso de nenhuma perda; o caso com perdas reais depende da validação da Etapa 6.
+  - Uma lacuna de coleta liga os pontos vizinhos no gráfico de RTT; ela é sinalizada no aviso acima dos cartões.

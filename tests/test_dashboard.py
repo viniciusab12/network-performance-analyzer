@@ -65,3 +65,16 @@ def test_sem_banco_mostra_erro_claro(tmp_path, monkeypatch):
     pagina = AppTest.from_file(APP, default_timeout=30).run()
     assert not pagina.exception
     assert "Banco não encontrado" in pagina.error[0].value
+    
+
+def test_pagina_mostra_o_grafico_de_rtt(ambiente):
+    pagina = AppTest.from_file(APP, default_timeout=30).run()
+    assert len(pagina.get("plotly_chart")) == 1  # só o de RTT: a sessão não tem perdas
+    assert any("Nenhuma perda" in aviso.value for aviso in pagina.info)
+
+
+def test_filtro_de_destino_muda_os_cartoes(ambiente):
+    pagina = AppTest.from_file(APP, default_timeout=30).run()
+    pagina.sidebar.multiselect[0].set_value(["Gateway"]).run()
+    assert not pagina.exception
+    assert [m.label for m in pagina.metric].count("Mediana do RTT") == 1

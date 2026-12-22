@@ -60,3 +60,19 @@ def listar_sessoes(conexao: sqlite3.Connection) -> pd.DataFrame:
         tabela[coluna] = pd.to_datetime(tabela[coluna], utc=True, format="ISO8601")
     tabela["duracao_min"] = (tabela["fim_utc"] - tabela["inicio_utc"]).dt.total_seconds() / 60
     return tabela
+
+def filtrar_tentativas(
+    tentativas: pd.DataFrame,
+    destinos: list[str] | None = None,
+    inicio: pd.Timestamp | None = None,
+    fim: pd.Timestamp | None = None,
+) -> pd.DataFrame:
+    """Filtra por destino e por período. inicio e fim precisam ter fuso; ambos são incluídos."""
+    filtro = pd.Series(True, index=tentativas.index)
+    if destinos is not None:
+        filtro &= tentativas["destino"].isin(destinos)
+    if inicio is not None:
+        filtro &= tentativas["horario_utc"] >= inicio
+    if fim is not None:
+        filtro &= tentativas["horario_utc"] <= fim
+    return tentativas[filtro]
