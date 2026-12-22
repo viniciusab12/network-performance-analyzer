@@ -32,3 +32,21 @@ Uma etapa só fecha quando o critério é atendido e o resultado está anotado a
   - Resolução de 1 ms do ping do Windows.
   - O formato em inglês foi testado com linhas digitadas, não capturadas.
   - Mensagens não previstas (por exemplo, "Falha geral") não viram tentativa; o coletor da Etapa 2 vai registrá-las como erro.
+
+## Etapa 2: coletor
+
+- Critério: uma sessão real de 30 minutos com todas as tentativas previstas gravadas e sem atraso acumulado.
+- Data: 22/12/2026
+- Ambiente: Wi-Fi, roteador cerca de 5 m acima e 3 a 5 m ao lado do notebook, uso leve, carregador ligado.
+- Partes: 2.1 configuração validada; 2.2 execução do ping com subprocess sem shell; 2.3 gravação em SQLite; 2.4 laço de coleta e linha de comando.
+- Resultado do pytest: 52 passed
+- Sessão 1 (teste de 1 minuto): 60 horários previstos, 0 pulados, 180 tentativas gravadas, maior atraso de 3 ms.
+- Sessão 2 (30 minutos, 17:20:07 a 17:50:06, horário de Brasília): 5.400 tentativas gravadas (1.800 por destino), 0 horários pulados, 0 perdas.
+- Observações:
+  - Com -w 1000, um IP livre da rede local aparece como "Esgotado o tempo limite"; com -w 4000, como "Host de destino inacessível". O prazo de 1 s termina antes de a resolução ARP falhar. Nos dois casos a tentativa conta como perda.
+  - Na sessão 2 houve 8 horários com RTT acima de 100 ms. Em todos, gateway e destinos externos subiram no mesmo segundo (ex.: 180 ms nos três às 17:30:37). Isso indica que o atraso ocorreu antes do roteador (enlace Wi-Fi ou computador), sem confirmação com uma única sessão.
+  - Não houve anotações de eventos durante a sessão 2.
+- Limitações:
+  - Uma única sessão de 30 minutos, em Wi-Fi.
+  - Os valores de RTT acima foram conferidos com consultas avulsas; o cálculo oficial das métricas é a Etapa 3.
+  - O maior atraso de agendamento da sessão 2 não foi registrado, porque o resumo da tela não é salvo no banco.
