@@ -54,3 +54,75 @@ def estatisticas_rtt(tentativas: pd.DataFrame) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(linhas).set_index("destino")
+
+# --- Perda de pacotes -------------------------------------------------------
+
+STATUS_DE_PERDA = ("tempo_esgotado", "inacessivel")
+Z_95 = 1.96
+
+
+def limite_superior_wilson(perdidas: int, enviadas: int, z: float = Z_95) -> float:
+    """Limite superior do intervalo de Wilson (95%) para a proporção de perda."""
+    if enviadas == 0:
+        return math.nan
+    p = perdidas / enviadas
+    z2 = z * z
+    centro = p + z2 / (2 * enviadas)
+    margem = z * math.sqrt(p * (1 - p) / enviadas + z2 / (4 * enviadas**2))
+    return (centro + margem) / (1 + z2 / enviadas)
+
+
+def perda(tentativas: pd.DataFrame) -> pd.DataFrame:
+    """Perda por destino.
+
+    Tentativas com status "erro" (falha local, o ping não rodou) ficam fora da
+    conta e são contadas à parte. Colunas: enviadas, perdidas, erros, perda_pct
+    e perda_max_95_pct (limite superior de Wilson com 95% de confiança).
+    """
+    linhas = []
+    for destino, grupo in tentativas.groupby("destino", sort=False):
+        erros = int((grupo["status"] == "erro").sum())
+        medidas = grupo[grupo["status"] != "erro"]
+        enviadas = len(medidas)
+        perdidas = int(medidas["status"].isin(STATUS_DE_PERDA).sum())
+        linhas.append(
+            {
+                "destino": destino,
+                "enviadas": enviadas,
+                "perdidas": perdidas,
+                "erros": erros,
+                "perda_pct": 100 * perdidas / enviadas if enviadas else math.nan,
+                "perda_max_95_pct": 100 * limite_superior_wilson(perdidas, enviadas),
+            }
+        )
+    return pd.DataFrame(linhas).set_index("destino")
+
+
+# --- Variação de RTT --------------------------------------------------------
+
+
+def variacao_rtt(tentativas: pd.DataFrame) -> pd.DataFrame:
+    """Média de |RTT(i) - RTT(i-1)| entre respostas de tentativas consecutivas.
+
+    Só entram pares de tentativas vizinhas (seq e seq + 1) da mesma sessão,
+    as duas com resposta. Um par separado por uma perda ou por uma lacuna
+    não entra, porque o intervalo entre eles não seria mais de 1 s.
+    Não é o jitter da RFC 3550, que usa atraso em um sentido e suavização.
+    """
+    linhas = []
+    for destino, grupo in tentativas.groupby("destino", sort=False):
+        diferencas = []
+        for _, sessao in grupo.groupby("sessao_id"):
+            ordenada = sessao.sort_values("seq")
+            dif = ordenada["rtt_ms"].diff().abs()          # NaN se algum lado foi perda
+            vizinhas = ordenada["seq"].diff() == 1
+            diferencas.append(dif[vizinhas].dropna())
+        todas = pd.concat(diferencas)
+        linhas.append(
+            {
+                "destino": destino,
+                "pares": len(todas),
+                "variacao_media_ms": todas.mean() if len(todas) else math.nan,
+            }
+        )
+    return pd.DataFrame(linhas).set_index("destino")
