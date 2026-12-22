@@ -8,7 +8,7 @@ version = "0.0.1"
 description = "Monitoramento e análise de desempenho de redes com medições reais de ping."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["pandas>=2.2", "numpy>=2.0"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
