@@ -50,3 +50,24 @@ Uma etapa só fecha quando o critério é atendido e o resultado está anotado a
   - Uma única sessão de 30 minutos, em Wi-Fi.
   - Os valores de RTT acima foram conferidos com consultas avulsas; o cálculo oficial das métricas é a Etapa 3.
   - O resumo da coleta (horários pulados e maior atraso) só aparece na tela; não é salvo no banco.
+
+## Etapa 3: métricas
+
+- Critério: métricas calculadas pelo projeto, com testes conferidos à mão, e relatório de sessão coerente com os valores conferidos na Etapa 2.
+- Data: 22/12/2026
+- Partes: 3.1 carga em DataFrame; 3.2 estatísticas de RTT; 3.3 perda, variação de RTT e disponibilidade; 3.4 relatório (python -m npa.relatorio --sessao N).
+- Dependências: pandas 3.1.2, numpy 2.5.5, tzdata.
+- Resultado do pytest: 92 passed
+- Definições: docs/metricas.md
+- Sessão 2 (Wi-Fi, 30 min), por destino (gateway, Cloudflare DNS, Google DNS):
+  - Mediana do RTT: 2,0 / 17,0 / 23,0 ms. P95: 13 / 26 / 32 ms. P99: 50 / 64 / 68 ms.
+  - Variação de RTT: 5,14 / 4,98 / 4,94 ms. Desvio padrão: 9,6 / 9,2 / 9,2 ms.
+  - Perda: 0 em 1.800 nos três destinos; limite superior de Wilson (95%): 0,21%.
+  - Disponibilidade observada: 100%, sem interrupções.
+- Sessão 1 (60 respostas por destino): P95 e P99 não informados, como define a regra de amostras mínimas.
+- Observações:
+  - Com o método do posto mais próximo, o P95 e o P99 do Google DNS são 32 e 68 ms. A conferência avulsa da Etapa 2, com outro método de percentil, dava 33 e 71 ms. O método está documentado em docs/metricas.md.
+  - Variação de RTT, desvio padrão e cauda (P95 menos mediana) são parecidos nos três destinos. Junto com os picos simultâneos da Etapa 2, isso indica que a maior parte da instabilidade ocorre antes do roteador. Ainda é uma única sessão, em Wi-Fi.
+- Limitações:
+  - A detecção de interrupções foi testada só com dados fictícios: a sessão real não teve falhas. Validação com falha real prevista para a Etapa 6.
+  - O limite de 10 falhas seguidas para interrupção é um valor inicial, ainda não calibrado.
