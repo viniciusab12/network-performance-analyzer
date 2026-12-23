@@ -4,7 +4,18 @@ Uma janela cobre 60 horários seguidos (60 s) e anda de 10 em 10. Em cada
 janela, por destino, calculamos a mediana do RTT, a perda e a variação de RTT.
 Avaliar janelas, e não tentativas isoladas, evita que um pico de 1 s vire alerta.
 """
+"""Detecção de degradação por janelas deslizantes.
 
+Uma janela cobre 60 horários seguidos (60 s) e anda de 10 em 10. Em cada
+janela, por destino, calculamos a mediana do RTT, a perda e a variação de RTT.
+Avaliar janelas, e não tentativas isoladas, evita que um pico de 1 s vire alerta.
+"""
+
+from dataclasses import dataclass
+
+import pandas as pd
+
+from npa.analysis.metricas import STATUS_DE_PERDA
 import pandas as pd
 
 from npa.analysis.metricas import STATUS_DE_PERDA
@@ -62,3 +73,135 @@ def janelas(
         "medidas", "perdidas", "perda_pct", "mediana_ms", "variacao_media_ms",
     ]
     return pd.DataFrame(linhas, columns=colunas)
+
+# --- Classificação das janelas ----------------------------------------------
+
+NORMAL, ATENCAO, DEGRADADO = 0, 1, 2
+NOMES_SEVERIDADE = {NORMAL: "Normal", ATENCAO: "Atenção", DEGRADADO: "Degradado"}
+
+
+@dataclass(frozen=True)
+class Limites:
+    """Limites de um destino. O RTT é avaliado em relação à referência do próprio destino."""
+
+    referencia_ms: float              # mediana típica do destino, vinda da calibração
+    margem_atencao_ms: float = 3.0    # mediana da janela acima de referência + margem
+    margem_degradado_ms: float = 10.0
+    perda_atencao_pct: float = 2.0
+    perda_degradado_pct: float = 5.0
+    variacao_atencao_ms: float = 15.0
+    variacao_degradado_ms: float = 30.0
+
+
+def _nivel(valor: float, atencao: float, degradado: float) -> int:
+    """NORMAL, ATENCAO ou DEGRADADO. Valor vazio (NaN) não dispara nada."""
+    if pd.isna(valor):
+        return NORMAL
+    if valor > degradado:
+        return DEGRADADO
+    if valor > atencao:
+        return ATENCAO
+    return NORMAL
+
+
+def classificar_janelas(tabela_janelas: pd.DataFrame, limites: dict[str, Limites]) -> pd.DataFrame:
+    """Acrescenta severidade (0, 1 ou 2) e motivos (indicadores que passaram do limite).
+
+    A severidade da janela é a pior entre RTT, perda e variação de RTT.
+    """
+    faltando = set(tabela_janelas["destino"]) - set(limites)
+    if faltando:
+        raise KeyError(f"Sem limites configurados para: {', '.join(sorted(faltando))}")
+
+    severidades, motivos = [], []
+    for linha in tabela_janelas.itertuples(index=False):
+        lim = limites[linha.destino]
+        niveis = {
+            "RTT": _nivel(
+                linha.mediana_ms,
+                lim.referencia_ms + lim.margem_atencao_ms,
+                lim.referencia_ms + lim.margem_degradado_ms,
+            ),
+            "perda": _nivel(linha.perda_pct, lim.perda_atencao_pct, lim.perda_degradado_pct),
+            "variação": _nivel(linha.variacao_media_ms, lim.variacao_atencao_ms, lim.variacao_degradado_ms),
+        }
+        severidades.append(max(niveis.values()))
+        motivos.append(", ".join(nome for nome, nivel in niveis.items() if nivel > NORMAL))
+    return tabela_janelas.assign(severidade=severidades, motivos=motivos)
+
+# --- Eventos com histerese --------------------------------------------------
+
+JANELAS_PARA_ABRIR = 3
+JANELAS_PARA_FECHAR = 3
+
+
+def eventos(
+    classificadas: pd.DataFrame,
+    passo: int = PASSO_JANELA,
+    intervalo_s: float = 1.0,
+    janelas_para_abrir: int = JANELAS_PARA_ABRIR,
+    janelas_para_fechar: int = JANELAS_PARA_FECHAR,
+) -> pd.DataFrame:
+    """Agrupa janelas ruins em eventos de degradação, com histerese.
+
+    Um evento abre depois de janelas_para_abrir janelas seguidas em Atenção ou
+    pior, e fecha depois de janelas_para_fechar janelas Normais seguidas.
+    Uma janela faltando (lacuna) encerra o evento em andamento.
+    O evento vai do início da primeira janela ruim ao fim da última.
+    """
+    encontrados = []
+
+    def registrar(ruins, destino, sessao_id):
+        primeira, ultima = ruins[0], ruins[-1]
+        encontrados.append(
+            {
+                "destino": destino,
+                "sessao_id": sessao_id,
+                "inicio_utc": primeira.inicio_utc,
+                "seq_inicio": primeira.seq_inicio,
+                "seq_fim": ultima.seq_fim,
+                "duracao_s": (ultima.seq_fim - primeira.seq_inicio + 1) * intervalo_s,
+                "janelas": len(ruins),
+                "severidade_max": max(j.severidade for j in ruins),
+                "pior_mediana_ms": max(j.mediana_ms for j in ruins),
+                "pior_perda_pct": max(j.perda_pct for j in ruins),
+                "motivos": ", ".join(dict.fromkeys(m for j in ruins for m in j.motivos.split(", ") if m)),
+            }
+        )
+
+    for (destino, sessao_id), grupo in classificadas.groupby(["destino", "sessao_id"], sort=False):
+        candidatas = []   # janelas ruins seguidas, antes de o evento abrir
+        ruins = []        # janelas ruins do evento aberto
+        normais = 0       # janelas Normais seguidas dentro do evento aberto
+        anterior = None
+        for janela in grupo.sort_values("seq_inicio").itertuples(index=False):
+            if anterior is not None and janela.seq_inicio != anterior + passo:
+                # Lacuna: o que vinha antes não continua.
+                if ruins:
+                    registrar(ruins, destino, sessao_id)
+                candidatas, ruins, normais = [], [], 0
+            anterior = janela.seq_inicio
+
+            if ruins:  # evento aberto
+                if janela.severidade > NORMAL:
+                    ruins.append(janela)
+                    normais = 0
+                else:
+                    normais += 1
+                    if normais >= janelas_para_fechar:
+                        registrar(ruins, destino, sessao_id)
+                        ruins, normais = [], 0
+            elif janela.severidade > NORMAL:
+                candidatas.append(janela)
+                if len(candidatas) >= janelas_para_abrir:
+                    ruins, candidatas = candidatas, []
+            else:
+                candidatas = []
+        if ruins:  # evento ainda aberto no fim da sessão
+            registrar(ruins, destino, sessao_id)
+
+    colunas = [
+        "destino", "sessao_id", "inicio_utc", "seq_inicio", "seq_fim", "duracao_s", "janelas",
+        "severidade_max", "pior_mediana_ms", "pior_perda_pct", "motivos",
+    ]
+    return pd.DataFrame(encontrados, columns=colunas)
