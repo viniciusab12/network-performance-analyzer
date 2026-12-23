@@ -205,3 +205,72 @@ def eventos(
         "severidade_max", "pior_mediana_ms", "pior_perda_pct", "motivos",
     ]
     return pd.DataFrame(encontrados, columns=colunas)
+
+# --- Localização provável da falha ------------------------------------------
+
+REDE_LOCAL = "Rede local"
+ACESSO = "Acesso ou operadora"
+DESTINO = "Destino ou rota até ele"
+ACESSO_OU_DESTINO = "Acesso, operadora ou destino"
+GATEWAY_ICMP = "Gateway (prioridade baixa ao ICMP)"
+
+
+def _localizar(gateway: int | None, externos: dict[str, int]) -> str | None:
+    """Regra de comparação entre o gateway e os destinos externos numa janela."""
+    if gateway is None or not externos:
+        return None
+    ruins = [nome for nome, sev in externos.items() if sev > NORMAL]
+    if gateway > NORMAL:
+        # Se o próprio gateway piorou, o problema está antes dele.
+        return REDE_LOCAL if ruins else GATEWAY_ICMP
+    if not ruins:
+        return None
+    if len(externos) == 1:
+        return ACESSO_OU_DESTINO   # com um só externo, não dá para separar os casos
+    if len(ruins) == len(externos):
+        return ACESSO
+    return f"{DESTINO}: {', '.join(ruins)}"
+
+
+def localizar_janelas(classificadas: pd.DataFrame, papeis: dict[str, str]) -> pd.DataFrame:
+    """Uma linha por janela (sessão e seq_inicio) com a localização provável.
+
+    papeis diz se cada destino é "gateway" ou "externo". Janelas em que todos
+    estão normais, ou sem o gateway, ficam com localização vazia (None).
+    """
+    linhas = []
+    for (sessao_id, seq_inicio), grupo in classificadas.groupby(["sessao_id", "seq_inicio"], sort=True):
+        gateway, externos = None, {}
+        for janela in grupo.itertuples(index=False):
+            if papeis.get(janela.destino) == "gateway":
+                gateway = janela.severidade
+            else:
+                externos[janela.destino] = janela.severidade
+        linhas.append(
+            {"sessao_id": sessao_id, "seq_inicio": seq_inicio, "localizacao": _localizar(gateway, externos)}
+        )
+    return pd.DataFrame(linhas, columns=["sessao_id", "seq_inicio", "localizacao"])
+
+
+def localizar_eventos(lista_eventos: pd.DataFrame, localizacoes: pd.DataFrame, passo: int = PASSO_JANELA) -> pd.DataFrame:
+    """Acrescenta a cada evento a localização mais frequente entre as janelas dele.
+
+    A coluna localizacao_pct diz em quantas janelas do evento essa localização
+    apareceu: um valor baixo indica que a origem mudou durante o evento.
+    """
+    principais, percentuais = [], []
+    for evento in lista_eventos.itertuples(index=False):
+        # Janelas que começam dentro do evento (a última começa em seq_fim - largura + 1).
+        dentro = localizacoes[
+            (localizacoes["sessao_id"] == evento.sessao_id)
+            & (localizacoes["seq_inicio"] >= evento.seq_inicio)
+            & (localizacoes["seq_inicio"] <= evento.seq_fim - LARGURA_JANELA + 1)
+        ]["localizacao"].dropna()
+        if dentro.empty:
+            principais.append(None)
+            percentuais.append(float("nan"))
+            continue
+        contagem = dentro.value_counts()
+        principais.append(contagem.index[0])
+        percentuais.append(100 * contagem.iloc[0] / len(dentro))
+    return lista_eventos.assign(localizacao=principais, localizacao_pct=percentuais)
