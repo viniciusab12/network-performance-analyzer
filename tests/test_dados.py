@@ -65,3 +65,15 @@ def test_marcacao_abaixo_da_resolucao_vira_booleano(banco):
     tabela = carregar_tentativas(banco, sessao_id=1)
     assert tabela["abaixo_resolucao"].dtype == bool
     assert tabela["abaixo_resolucao"].sum() == 1
+
+
+def test_gateway_vem_primeiro_mesmo_cadastrado_depois(tmp_path):
+    # Situação da viagem: o novo gateway foi cadastrado depois dos destinos externos.
+    conexao = conectar(tmp_path / "ordem.db")
+    externo = registrar_destino(conexao, GOOGLE)
+    gateway = registrar_destino(conexao, Destino("Gateway viagem", "192.168.100.1", "gateway"))
+    sessao = iniciar_sessao(conexao, INICIO, CONFIG, "Wi-Fi")
+    gravar_tentativa(conexao, sessao, externo, INICIO, 1, Tentativa(Status.RESPOSTA, 5.0, 120))
+    gravar_tentativa(conexao, sessao, gateway, INICIO, 1, Tentativa(Status.RESPOSTA, 1.0, 64))
+    assert list(carregar_tentativas(conexao, sessao)["destino"]) == ["Gateway viagem", "Google DNS"]
+    conexao.close()

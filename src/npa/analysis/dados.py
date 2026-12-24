@@ -29,7 +29,8 @@ def carregar_tentativas(conexao: sqlite3.Connection, sessao_id: int | None = Non
     if sessao_id is not None:
         sql += " WHERE t.sessao_id = ?"
         parametros = (sessao_id,)
-    sql += " ORDER BY t.horario_utc, d.id"
+        # O gateway vem primeiro em cada horário: ele é a referência da comparação.
+    sql += " ORDER BY t.horario_utc, CASE d.papel WHEN 'gateway' THEN 0 ELSE 1 END, d.id"
 
     tabela = pd.read_sql_query(sql, conexao, params=parametros)
     tabela["horario_utc"] = pd.to_datetime(tabela["horario_utc"], utc=True, format="ISO8601")

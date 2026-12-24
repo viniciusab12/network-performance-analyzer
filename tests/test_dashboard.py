@@ -78,3 +78,34 @@ def test_filtro_de_destino_muda_os_cartoes(ambiente):
     pagina.sidebar.multiselect[0].set_value(["Gateway"]).run()
     assert not pagina.exception
     assert [m.label for m in pagina.metric].count("Mediana do RTT") == 1
+
+
+def test_sessao_curta_mostra_que_nao_ha_eventos(ambiente):
+    pagina = AppTest.from_file(APP, default_timeout=30).run()
+    assert any("Nenhum evento" in aviso.value for aviso in pagina.success)
+
+
+@pytest.fixture
+def ambiente_com_evento(tmp_path, monkeypatch):
+    """Sessão fictícia de 5 min em que os dois destinos pioram +10 ms entre os seq 100 e 200."""
+    banco = tmp_path / "npa.db"
+    conexao = conectar(banco)
+    destinos = [Destino("Gateway", "192.168.2.1", "gateway"), Destino("Google DNS", "8.8.8.8", "externo")]
+    ids = [registrar_destino(conexao, d) for d in destinos]
+    sessao = iniciar_sessao(conexao, INICIO, Configuracao(1.0, 1000, None, tuple(destinos)), "Wi-Fi", "teste")
+    for seq in range(1, 301):
+        extra = 10.0 if 100 <= seq <= 200 else 0.0
+        horario = INICIO + timedelta(seconds=seq - 1)
+        gravar_tentativa(conexao, sessao, ids[0], horario, seq, Tentativa(Status.RESPOSTA, 2.0 + extra, 64))
+        gravar_tentativa(conexao, sessao, ids[1], horario, seq, Tentativa(Status.RESPOSTA, 20.0 + extra, 103))
+    encerrar_sessao(conexao, sessao, INICIO + timedelta(seconds=300))
+    conexao.close()
+    monkeypatch.setenv("NPA_CONFIG", str(escrever_config(tmp_path, banco)))
+
+
+def test_evento_aparece_na_tabela_com_a_localizacao(ambiente_com_evento):
+    pagina = AppTest.from_file(APP, default_timeout=30).run()
+    assert not pagina.exception
+    tabela = pagina.dataframe[0].value   # a primeira tabela da página é a de eventos
+    assert list(tabela["Destino"]) == ["Gateway", "Google DNS"]
+    assert all(local.startswith("Rede local") for local in tabela["Localização provável"])

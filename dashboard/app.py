@@ -13,6 +13,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+from npa.analysis.alertas import NOMES_SEVERIDADE, detectar_eventos
 from npa.analysis.dados import carregar_tentativas, filtrar_tentativas, listar_sessoes
 from npa.analysis.resumo import horarios_sem_medicao, resumo_por_destino
 from npa.config import ErroDeConfiguracao, carregar
@@ -147,6 +148,43 @@ for coluna, (destino, linha) in zip(colunas, resumo.iterrows()):
         )
         st.metric("Disponibilidade", f"{formatar(linha['disponibilidade_pct'], 2)} %")
 
+# --- Eventos de degradação ---------------------------------------------------
+
+st.subheader("Eventos de degradação")
+# Os eventos são detectados na sessão inteira, com todos os destinos: a referência
+# de cada destino e a comparação com o gateway não podem depender dos filtros.
+# Os filtros só escolhem quais eventos mostrar.
+todos_eventos = detectar_eventos(tentativas, config.alertas, config.referencias(), config.intervalo_s)
+visiveis = todos_eventos[todos_eventos["destino"].isin(destinos)]
+if inicio is not None and not visiveis.empty:
+    # Mostra o evento se ele tiver qualquer trecho dentro do período escolhido.
+    fim_eventos = visiveis["inicio_utc"] + pd.to_timedelta(visiveis["duracao_s"], unit="s")
+    visiveis = visiveis[(fim_eventos >= inicio) & (visiveis["inicio_utc"] <= fim)]
+if visiveis.empty:
+    st.success("Nenhum evento de degradação no período e nos destinos escolhidos.")
+else:
+    st.dataframe(
+        pd.DataFrame(
+            {
+                "Início": visiveis["inicio_utc"].dt.tz_convert(FUSO).dt.strftime("%H:%M:%S"),
+                "Destino": visiveis["destino"],
+                "Duração (s)": visiveis["duracao_s"].astype(int),
+                "Severidade": visiveis["severidade_max"].map(NOMES_SEVERIDADE),
+                "Pior mediana (ms)": [formatar(v, 1) for v in visiveis["pior_mediana_ms"]],
+                "Motivos": visiveis["motivos"],
+                "Localização provável": [
+                    "-" if pd.isna(local) else f"{local} ({pct:.0f}% das janelas)"
+                    for local, pct in zip(visiveis["localizacao"], visiveis["localizacao_pct"])
+                ],
+            }
+        ),
+        hide_index=True,
+    )
+st.caption(
+    "Janelas de 60 s; um evento abre após 3 janelas seguidas fora do normal e fecha após 3 normais. "
+    "A localização compara o gateway com os destinos externos. Limites em [alertas] do config.toml; "
+    "detalhes em docs/calibracao.md."
+)
 # --- Gráficos ------------------------------------------------------------------
 
 grafico = filtradas.assign(horario=filtradas["horario_utc"].dt.tz_convert(FUSO))
