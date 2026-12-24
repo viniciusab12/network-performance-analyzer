@@ -7,7 +7,7 @@ a resolução de DNS somaria o tempo e as falhas do DNS à medição.
 
 import ipaddress
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 PAPEIS_VALIDOS = ("gateway", "externo")
@@ -22,6 +22,21 @@ class Destino:
     nome: str
     endereco: str
     papel: str
+    # RTT típico do destino nesta rede, vindo da calibração. Sem ele, os alertas
+    # usam a mediana do próprio destino na sessão analisada.
+    referencia_ms: float | None = None
+
+
+@dataclass(frozen=True)
+class ConfigAlertas:
+    """Margens dos alertas (seção [alertas] do config.toml). Ver docs/calibracao.md."""
+
+    margem_atencao_ms: float = 2.0
+    margem_degradado_ms: float = 10.0
+    perda_atencao_pct: float = 2.0
+    perda_degradado_pct: float = 5.0
+    variacao_atencao_ms: float = 15.0
+    variacao_degradado_ms: float = 30.0
 
 
 @dataclass(frozen=True)
@@ -30,6 +45,11 @@ class Configuracao:
     timeout_ms: int
     arquivo_banco: Path
     destinos: tuple[Destino, ...]
+    alertas: ConfigAlertas = field(default_factory=ConfigAlertas)
+
+    def referencias(self) -> dict[str, float]:
+        """Referências de RTT informadas na configuração, por nome de destino."""
+        return {d.nome: d.referencia_ms for d in self.destinos if d.referencia_ms is not None}
 
 
 def carregar(caminho: str | Path) -> Configuracao:
@@ -70,7 +90,31 @@ def validar(dados: dict) -> Configuracao:
         raise ErroDeConfiguracao("É preciso pelo menos um destino com papel 'externo'.")
 
     arquivo_banco = Path(dados.get("banco", {}).get("arquivo", "data/npa.db"))
-    return Configuracao(intervalo_s, timeout_ms, arquivo_banco, destinos)
+    alertas = _validar_alertas(dados.get("alertas", {}))
+    return Configuracao(intervalo_s, timeout_ms, arquivo_banco, destinos, alertas)
+
+
+def _validar_alertas(secao: dict) -> ConfigAlertas:
+    validas = {f.name for f in fields(ConfigAlertas)}
+    desconhecidas = set(secao) - validas
+    if desconhecidas:
+        # Pega erros de digitação, que senão seriam ignorados em silêncio.
+        raise ErroDeConfiguracao(f"Chave desconhecida em [alertas]: {', '.join(sorted(desconhecidas))}")
+    valores = {}
+    for chave, valor in secao.items():
+        if not isinstance(valor, (int, float)) or valor <= 0:
+            raise ErroDeConfiguracao(f"[alertas] {chave} precisa ser um número maior que zero.")
+        valores[chave] = float(valor)
+    alertas = ConfigAlertas(**valores)
+    pares = [
+        ("margem_atencao_ms", "margem_degradado_ms"),
+        ("perda_atencao_pct", "perda_degradado_pct"),
+        ("variacao_atencao_ms", "variacao_degradado_ms"),
+    ]
+    for atencao, degradado in pares:
+        if getattr(alertas, atencao) >= getattr(alertas, degradado):
+            raise ErroDeConfiguracao(f"[alertas] {atencao} precisa ser menor que {degradado}.")
+    return alertas
 
 
 def _validar_destino(item: dict) -> Destino:
@@ -84,4 +128,7 @@ def _validar_destino(item: dict) -> Destino:
         raise ErroDeConfiguracao(f"Endereço IP inválido no destino {nome!r}: {endereco!r}") from None
     if papel not in PAPEIS_VALIDOS:
         raise ErroDeConfiguracao(f"Papel {papel!r} inválido no destino {nome!r}.")
-    return Destino(nome, str(ip), papel)
+    referencia = item.get("referencia_ms")
+    if referencia is not None and (not isinstance(referencia, (int, float)) or referencia <= 0):
+        raise ErroDeConfiguracao(f"referencia_ms do destino {nome!r} precisa ser um número maior que zero.")
+    return Destino(nome, str(ip), papel, None if referencia is None else float(referencia))

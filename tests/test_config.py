@@ -63,3 +63,42 @@ def test_timeout_nao_pode_passar_do_intervalo():
     dados["coleta"]["timeout_ms"] = 1500
     with pytest.raises(ErroDeConfiguracao, match="timeout_ms"):
         validar(dados)
+
+
+# --- Seção [alertas] e referências ------------------------------------------
+
+
+def test_sem_secao_alertas_usa_os_valores_padrao():
+    config = validar(config_valida())
+    assert config.alertas.margem_atencao_ms == 2.0
+    assert config.alertas.perda_degradado_pct == 5.0
+    assert config.referencias() == {}
+
+
+def test_le_a_secao_alertas():
+    dados = config_valida()
+    dados["alertas"] = {"margem_atencao_ms": 3, "margem_degradado_ms": 12}
+    config = validar(dados)
+    assert config.alertas.margem_atencao_ms == 3.0
+    assert config.alertas.margem_degradado_ms == 12.0
+    assert config.alertas.perda_atencao_pct == 2.0   # não informado: padrão
+
+
+def test_rejeita_chave_desconhecida_em_alertas():
+    dados = config_valida()
+    dados["alertas"] = {"margem_atencao": 3}   # faltou o _ms
+    with pytest.raises(ErroDeConfiguracao, match="desconhecida"):
+        validar(dados)
+
+
+def test_atencao_precisa_ser_menor_que_degradado():
+    dados = config_valida()
+    dados["alertas"] = {"perda_atencao_pct": 5, "perda_degradado_pct": 5}
+    with pytest.raises(ErroDeConfiguracao, match="menor que"):
+        validar(dados)
+
+
+def test_le_a_referencia_de_um_destino():
+    dados = config_valida()
+    dados["destinos"][0]["referencia_ms"] = 2
+    assert validar(dados).referencias() == {"Gateway": 2.0}

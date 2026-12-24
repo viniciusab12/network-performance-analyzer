@@ -4,21 +4,14 @@ Uma janela cobre 60 horários seguidos (60 s) e anda de 10 em 10. Em cada
 janela, por destino, calculamos a mediana do RTT, a perda e a variação de RTT.
 Avaliar janelas, e não tentativas isoladas, evita que um pico de 1 s vire alerta.
 """
-"""Detecção de degradação por janelas deslizantes.
 
-Uma janela cobre 60 horários seguidos (60 s) e anda de 10 em 10. Em cada
-janela, por destino, calculamos a mediana do RTT, a perda e a variação de RTT.
-Avaliar janelas, e não tentativas isoladas, evita que um pico de 1 s vire alerta.
-"""
-
+import math
 from dataclasses import dataclass
 
 import pandas as pd
 
 from npa.analysis.metricas import STATUS_DE_PERDA
-import pandas as pd
-
-from npa.analysis.metricas import STATUS_DE_PERDA
+from npa.config import ConfigAlertas
 
 LARGURA_JANELA = 60   # horários (com intervalo de 1 s, 60 s)
 PASSO_JANELA = 10     # horários entre o início de uma janela e o da seguinte
@@ -74,6 +67,7 @@ def janelas(
     ]
     return pd.DataFrame(linhas, columns=colunas)
 
+
 # --- Classificação das janelas ----------------------------------------------
 
 NORMAL, ATENCAO, DEGRADADO = 0, 1, 2
@@ -128,6 +122,7 @@ def classificar_janelas(tabela_janelas: pd.DataFrame, limites: dict[str, Limites
         severidades.append(max(niveis.values()))
         motivos.append(", ".join(nome for nome, nivel in niveis.items() if nivel > NORMAL))
     return tabela_janelas.assign(severidade=severidades, motivos=motivos)
+
 
 # --- Eventos com histerese --------------------------------------------------
 
@@ -206,6 +201,7 @@ def eventos(
     ]
     return pd.DataFrame(encontrados, columns=colunas)
 
+
 # --- Localização provável da falha ------------------------------------------
 
 REDE_LOCAL = "Rede local"
@@ -274,3 +270,47 @@ def localizar_eventos(lista_eventos: pd.DataFrame, localizacoes: pd.DataFrame, p
         principais.append(contagem.index[0])
         percentuais.append(100 * contagem.iloc[0] / len(dentro))
     return lista_eventos.assign(localizacao=principais, localizacao_pct=percentuais)
+
+
+# --- Montagem completa a partir da configuração ------------------------------
+
+
+def montar_limites(
+    tentativas: pd.DataFrame,
+    alertas: ConfigAlertas,
+    referencias: dict[str, float] | None = None,
+) -> dict[str, Limites]:
+    """Limites de cada destino presente nos dados.
+
+    A referência de RTT vem da configuração quando informada (calibração da rede).
+    Sem ela, usa a mediana do próprio destino nos dados analisados: assim os
+    alertas mostram desvios em relação ao comportamento típico da sessão.
+    """
+    referencias = referencias or {}
+    medianas = tentativas[tentativas["sucesso"]].groupby("destino")["rtt_ms"].median()
+    limites = {}
+    for destino in tentativas["destino"].unique():
+        referencia = referencias.get(destino, medianas.get(destino, math.nan))
+        limites[destino] = Limites(
+            referencia_ms=float(referencia),
+            margem_atencao_ms=alertas.margem_atencao_ms,
+            margem_degradado_ms=alertas.margem_degradado_ms,
+            perda_atencao_pct=alertas.perda_atencao_pct,
+            perda_degradado_pct=alertas.perda_degradado_pct,
+            variacao_atencao_ms=alertas.variacao_atencao_ms,
+            variacao_degradado_ms=alertas.variacao_degradado_ms,
+        )
+    return limites
+
+
+def detectar_eventos(
+    tentativas: pd.DataFrame,
+    alertas: ConfigAlertas,
+    referencias: dict[str, float] | None = None,
+    intervalo_s: float = 1.0,
+) -> pd.DataFrame:
+    """Janelas, classificação, eventos com histerese e localização, numa chamada só."""
+    papeis = dict(zip(tentativas["destino"], tentativas["papel"]))
+    classificadas = classificar_janelas(janelas(tentativas), montar_limites(tentativas, alertas, referencias))
+    lista = eventos(classificadas, intervalo_s=intervalo_s)
+    return localizar_eventos(lista, localizar_janelas(classificadas, papeis))

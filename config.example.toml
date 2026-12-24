@@ -21,3 +21,14 @@ papel = "externo"
 nome = "Google DNS"
 endereco = "8.8.8.8"
 papel = "externo"
+
+# Limites dos alertas, em relação à referência de cada destino.
+# A referência é a mediana do RTT na sessão, ou o valor de referencia_ms
+# no destino, quando definido. "atenção" precisa ser menor que "degradado".
+[alertas]
+margem_atencao_ms = 2.0
+margem_degradado_ms = 10.0
+perda_atencao_pct = 2.0
+perda_degradado_pct = 5.0
+variacao_atencao_ms = 15.0
+variacao_degradado_ms = 30.0
