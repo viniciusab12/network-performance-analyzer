@@ -86,3 +86,30 @@ Uma etapa só fecha quando o critério é atendido e o resultado está anotado a
 - Limitações:
   - O gráfico de perdas só foi visto com o aviso de nenhuma perda; o caso com perdas reais depende da validação da Etapa 6.
   - Uma lacuna de coleta liga os pontos vizinhos no gráfico de RTT; ela é sinalizada no aviso acima dos cartões.
+
+## Etapa 5: alertas e localização
+
+- Critério: eventos de degradação detectados em sessões reais, com limites configuráveis, histerese e localização provável, e uma sessão nova para testar os limites sem alterá-los.
+- Data: 22 a 24/12/2026
+- Partes: 5.1 janelas de 60 s; 5.2 classificação e eventos com histerese; 5.3 localização; 5.4 limites no config.toml, tabela de eventos no dashboard e calibração.
+- Resultado do pytest: 150 passed
+- Limites e justificativa: docs/calibracao.md
+- Sessões usadas para escolher os limites (Wi-Fi, 30 min, 5.400 tentativas cada, sem lacunas):
+  - Sessão 2 (casa, 22/12, 17:20): 0 eventos.
+  - Sessão 4 (casa, 22/12, 20:05): 0 perdas; 3 eventos, um por destino, entre 20:33 e 20:36, severidade Atenção, localização Rede local.
+  - Sessão 6 (rede da viagem, 23/12, 23:45): 6 eventos, todos Rede local: 23:45:44 (280 s, Degradado) e 00:13:24 (100 s, Atenção), nos três destinos.
+- Sessões 3 (54 s) e 5 (cerca de 3 min): interrompidas, não usadas.
+- Sessão de confirmação 7 (rede da viagem, 24/12, 17:59:59 a 18:29:58), com os limites já definidos: 5.400 tentativas, sem lacunas, 7 eventos em 3 momentos:
+  - 18:05:59, cerca de 100 s, três destinos, Atenção, Rede local.
+  - 18:13:19, 250 s, três destinos, Degradado, Rede local. Picos de até 602 ms quase iguais nos três.
+  - 18:27:09, 90 s, só Cloudflare DNS, Atenção, "Destino ou rota até ele".
+- Observações:
+  - O usuário não notou lentidão durante a sessão 7. Os dois primeiros momentos têm piora visível no RTT, mas não há confirmação independente da causa.
+  - A localização do evento das 18:27 é provavelmente errada: um pico de 192 ms atingiu Cloudflare e Google no mesmo segundo. A variação chegou a 17,2 ms na Cloudflare e 15,3 ms no Google, com limite de 15 ms, e só a primeira abriu evento.
+  - Na sessão 6, as 3 perdas da Cloudflare e as 3 do Google ocorreram nos mesmos segundos (23:50:33, 23:52:16, 00:02:59), com o gateway respondendo em até 1 ms. Isso sugere perda depois do roteador, sem confirmação com só 3 casos.
+- Problemas encontrados:
+  - Código do config.py colado em tests/test_config.py; os dois arquivos foram restaurados.
+  - Erros de sintaxe e de indentação ao colar testes, corrigidos antes do commit.
+- Limitações:
+  - A detecção ainda não foi testada com falhas de causa conhecida. Previsto para a Etapa 6.
+  - Perto do limite, uma diferença de 1 a 2 ms entre destinos pode mudar a localização.

@@ -3,7 +3,8 @@
 Ferramenta em Python para medir e analisar o desempenho de uma rede com dados
 reais de ping: RTT, perda de pacotes, variação de RTT e disponibilidade.
 
-Em desenvolvimento. Concluídas: Etapas 0 a 4 (MVP: coleta, métricas e dashboard).
+Em desenvolvimento. Concluídas: Etapas 0 a 5 (coleta, métricas,
+dashboard e alertas com localização provável).
 
 ## Instalação (Windows, PowerShell)
 
@@ -47,6 +48,7 @@ python -m pytest
 ## Documentação
 
 - docs/metricas.md: definição de cada métrica e dos métodos de cálculo.
+- docs/calibracao.md: como os limites dos alertas foram escolhidos e o que falta testar.
 - docs/validacao.md: o que foi testado em cada etapa, com resultados e limitações.
 
 ## Uso responsável

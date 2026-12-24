@@ -28,10 +28,19 @@ Eventos detectados em cada sessão de 30 min, variando só a margem de atenção
 
 Na sessão 2, a maior variação média em uma janela foi de 13,5 ms.
 
+## Confirmação: sessão 7
+
+Sessão nova, na rede da viagem, com os limites já definidos (referência: 1, 5 e
+5 ms). Eventos por margem: 8 com 1 ms, 7 com 2 ms e 7 com 3 ms. Os limites foram
+mantidos. Dos 3 momentos detectados, 2 têm piora visível nos três destinos e 1
+tem localização duvidosa. Detalhes em docs/validacao.md.
+
 ## Limitações
 
-- São só três sessões, todas por Wi-Fi, e os limites foram escolhidos e
-  avaliados com os mesmos dados. Falta confirmar com sessões novas.
+- São só quatro sessões, todas por Wi-Fi. Três serviram para escolher os limites
+  e uma para confirmar.
+- Perto do limite, uma diferença de 1 a 2 ms entre destinos pode mudar a
+  localização, como no evento das 18:27 da sessão 7.
 - Se a rede ficar ruim por mais da metade da sessão, a mediana sobe junto e a
   piora pode não ser detectada. Nesse caso, defina `referencia_ms`.
 - Os limites de perda (2% e 5%) e os de "degradado" (10 ms e 30 ms) são valores
