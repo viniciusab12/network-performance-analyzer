@@ -113,3 +113,34 @@ Uma etapa só fecha quando o critério é atendido e o resultado está anotado a
 - Limitações:
   - A detecção ainda não foi testada com falhas de causa conhecida. Previsto para a Etapa 6.
   - Perto do limite, uma diferença de 1 a 2 ms entre destinos pode mudar a localização.
+
+## Etapa 6: validação com falhas provocadas
+
+- Critério: falhas de tipo, destino e horário conhecidos são detectadas, com a severidade e a localização definidas antes do teste.
+- Data: 24/12/2026
+- Ambiente: Wi-Fi, rede da viagem, gateway 192.168.100.1.
+- Ferramenta: Clumsy 0.3 (64 bits), com filtro só para os pings de saída aos destinos medidos. As falhas existem apenas neste computador.
+- Método: scripts/validar_falhas.ps1 testa o Clumsy nos três destinos, inicia a coleta de 30 minutos e aplica quatro falhas em horários registrados. Limites sem alteração desde a Etapa 5.
+- Sessão 9 (19:16:02 a 19:46:01): 5.400 tentativas, 0 horários pulados, maior atraso de 51 ms.
+
+| Falha | Horário | Medido durante a falha | Evento detectado | Localização |
+|---|---|---|---|---|
+| A: atraso nos três | 19:21:02 a 19:24:02 | medianas 75,5 / 80 / 78 ms | Degradado nos três, 19:20:32, 240 a 250 s | Rede local (100%, 100%, 95%) |
+| B: atraso nos externos | 19:28:02 a 19:31:02 | medianas 1 / 84 / 83 ms | Degradado nos externos, 19:27:32, 240 s | Acesso ou operadora (68%) |
+| C: perda de 20% no Google | 19:35:02 a 19:38:02 | 35 perdas em 180 (19,4%) | Degradado no Google, 19:34:02, 290 s | Destino ou rota até ele: Google DNS (79%) |
+| D: queda de 30 s | 19:42:02 a 19:42:32 | 30 perdas em 30 nos três | 1 interrupção de 30 s em cada destino; Degradado por perda | Rede local (100%) |
+
+Medianas na ordem gateway, Cloudflare DNS e Google DNS.
+
+- Resultado: as 4 falhas foram detectadas, com a localização prevista.
+- Observações:
+  - Na falha B, a localização caiu para 68% porque um pico de até 490 ms atingiu também o gateway nesse período.
+  - O evento da falha C começa cerca de 1 minuto antes dela: um pico às 19:34 abriu o evento, e a perda o manteve aberto.
+  - Houve ainda um evento às 19:43:32 nos dois externos (Atenção, variação), sem falha provocada. Ele foi localizado em "Acesso ou operadora", mas o pico também atingiu o gateway. É o mesmo erro de localização perto do limite visto na sessão 7.
+  - O Clumsy configurado com 50 ms acrescentou de 75 a 85 ms. Ele verifica os pacotes atrasados a cada 40 ms, aproximadamente. Vale o atraso medido.
+- Problemas encontrados:
+  - Sessão 8 (18:43 a 19:13): nenhuma falha foi aplicada. O Clumsy foi aberto minimizado e, nesse modo, não começou a filtrar. Corrigido com a janela normal e um teste antes da coleta, que impede o início se a falha não aparecer.
+- Limitações:
+  - Um único experimento, com uma repetição de cada falha, todas simuladas no próprio computador. Não houve falha real de roteador ou de operadora.
+  - Só foram testadas falhas intensas (atraso de cerca de 80 ms, perda de 20%). Falhas próximas dos limites não foram testadas.
+  - O início exibido é o da primeira janela de 60 s afetada. Na sessão 9, ele ficou de 30 a 60 s antes da falha.

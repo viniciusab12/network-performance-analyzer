@@ -43,6 +43,7 @@ tem localização duvidosa. Detalhes em docs/validacao.md.
   localização, como no evento das 18:27 da sessão 7.
 - Se a rede ficar ruim por mais da metade da sessão, a mediana sobe junto e a
   piora pode não ser detectada. Nesse caso, defina `referencia_ms`.
-- Os limites de perda (2% e 5%) e os de "degradado" (10 ms e 30 ms) são valores
-  iniciais, ainda não testados com falhas provocadas.
+- Os limites de perda (2% e 5%) e os de "degradado" (10 ms e 30 ms) detectaram
+  falhas provocadas de cerca de 80 ms e 20% de perda (Etapa 6), mas não foram
+  testados com falhas próximas desses valores.
 - A localização é uma indicação: o roteador pode atrasar ou ignorar pings.

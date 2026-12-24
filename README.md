@@ -3,8 +3,8 @@
 Ferramenta em Python para medir e analisar o desempenho de uma rede com dados
 reais de ping: RTT, perda de pacotes, variação de RTT e disponibilidade.
 
-Em desenvolvimento. Concluídas: Etapas 0 a 5 (coleta, métricas,
-dashboard e alertas com localização provável).
+Em desenvolvimento. Concluídas: Etapas 0 a 6 (coleta, métricas,
+dashboard, alertas com localização provável e validação com falhas provocadas).
 
 ## Instalação (Windows, PowerShell)
 
@@ -43,6 +43,18 @@ Testes:
 
 ```powershell
 python -m pytest
+```
+
+## Validação com falhas provocadas
+
+Requer o Clumsy 0.3 de 64 bits (https://jagt.github.io/clumsy/) baixado na pasta
+Downloads e permissão de administrador. As falhas atingem só os pings deste
+computador. O primeiro script extrai e testa o Clumsy; o segundo faz a coleta de
+30 minutos com quatro falhas.
+
+```powershell
+.\scripts\testar_clumsy.ps1
+.\scripts\validar_falhas.ps1 -Interface Wi-Fi
 ```
 
 ## Documentação
